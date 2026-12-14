@@ -1,0 +1,66 @@
+name: Erfanstar Video Studio
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "نوع اجرا (تست سرور یا اجرای اسکریپت پروژه)"
+        type: choice
+        default: test_render
+        options:
+          - test_render
+          - custom_script
+      format:
+        description: "ابعاد ویدیو"
+        type: choice
+        default: "16:9"
+        options:
+          - "16:9"
+          - "9:16"
+      install_blender:
+        description: "نصب Blender روی سرور (برای پروژه‌های سه‌بعدی)"
+        type: boolean
+        default: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: دریافت فایل‌های مخزن
+        uses: actions/checkout@v4
+
+      - name: نصب FFmpeg و ابزارهای استودیو
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3-pip
+          if [ "${{ inputs.install_blender }}" = "true" ]; then
+            sudo apt-get install -y blender
+          fi
+          mkdir -p output
+
+      - name: اجرای رندر ویدیو
+        env:
+          VIDEO_MODE: ${{ inputs.mode }}
+          VIDEO_FORMAT: ${{ inputs.format }}
+        run: |
+          if [ "$VIDEO_MODE" = "custom_script" ] && [ -f "project/build.py" ]; then
+            python3 project/build.py
+          else
+            if [ "$VIDEO_FORMAT" = "9:16" ]; then
+              RES="1080x1920"
+            else
+              RES="1920x1080"
+            fi
+            ffmpeg -y -f lavfi -i "color=c=#0B0F1A:s=${RES}:d=6" \
+              -f lavfi -i "sine=frequency=220:duration=6" \
+              -vf "drawbox=x=iw*0.1:y=ih*0.42:w=iw*0.8:h=ih*0.16:color=#E5A93C@0.2:t=fill,drawtext=text='ERFANSTAR STUDIO READY':fontcolor=white:fontsize=54:x=(w-text_w)/2:y=(h-text_h)/2" \
+              -c:v libx264 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
+              -c:a aac -b:a 192k -af "afade=t=in:st=0:d=0.5,afade=t=out:st=5:d=1" \
+              output/erfanstar_test.mp4
+          fi
+
+      - name: ذخیره خروجی برای دانلود
+        uses: actions/upload-artifact@v4
+        with:
+          name: erfanstar-video-output
+          path: output/
